@@ -1,12 +1,18 @@
 "use client";
 
 import { useLoveData, TimelineEvent } from "@/hooks/useLoveData";
+import EmptyState from "@/components/EmptyState";
 import { useState, useRef } from "react";
+
+const TITLE_MAX_LENGTH = 40;
+const DESCRIPTION_MAX_LENGTH = 500;
 
 export default function TimelinePage() {
   const { data, saveData, uploadImage } = useLoveData();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     date: new Date().toISOString().split("T")[0],
     title: "",
@@ -17,11 +23,31 @@ export default function TimelinePage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = async () => {
-    if (!form.title) return;
+    const title = form.title.trim();
+    if (!title) {
+      setFormError("请填写时刻标题。");
+      return;
+    }
+    if (title.length > TITLE_MAX_LENGTH) {
+      setFormError(`标题最多 ${TITLE_MAX_LENGTH} 个字。`);
+      return;
+    }
+    if (!form.date) {
+      setFormError("请选择日期。");
+      return;
+    }
+    if (form.description.trim().length > DESCRIPTION_MAX_LENGTH) {
+      setFormError(`描述最多 ${DESCRIPTION_MAX_LENGTH} 个字。`);
+      return;
+    }
+    setFormError(null);
+    setSubmitting(true);
 
     const newEvent: TimelineEvent = {
       id: editingId || Date.now().toString(),
       ...form,
+      title,
+      description: form.description.trim(),
     };
 
     let newTimeline;
@@ -32,14 +58,22 @@ export default function TimelinePage() {
     }
 
     newTimeline.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-    await saveData({ ...data, timeline: newTimeline });
+    const ok = await saveData({ ...data, timeline: newTimeline });
+    setSubmitting(false);
+    if (!ok) {
+      setFormError("保存失败，请检查网络后重试。");
+      return;
+    }
     resetForm();
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm("确定要删除这个时刻吗？")) return;
     const newTimeline = data.timeline.filter((t) => t.id !== id);
-    await saveData({ ...data, timeline: newTimeline });
+    const ok = await saveData({ ...data, timeline: newTimeline });
+    if (!ok) {
+      setFormError("删除失败，请检查网络后重试。");
+    }
   };
 
   const handleEdit = (event: TimelineEvent) => {
@@ -51,6 +85,7 @@ export default function TimelinePage() {
       emoji: event.emoji,
       images: event.images,
     });
+    setFormError(null);
     setShowForm(true);
   };
 
@@ -64,10 +99,13 @@ export default function TimelinePage() {
         setForm((prev) => ({ ...prev, images: [...prev.images, url] }));
       }
     }
+    // 允许连续选择同一张图片
+    e.target.value = "";
   };
 
   const resetForm = () => {
     setForm({ date: new Date().toISOString().split("T")[0], title: "", description: "", emoji: "💕", images: [] });
+    setFormError(null);
     setShowForm(false);
     setEditingId(null);
   };
@@ -76,12 +114,16 @@ export default function TimelinePage() {
 
   return (
     <div className="max-w-4xl mx-auto animate-fade-in">
-      <div className="flex items-center justify-between mb-8">
-        <h1 className="text-3xl font-bold text-pink-love flex items-center gap-2">
-          <span>📅</span> 恋爱时间轴
+      <div className="flex items-center justify-between mb-6 md:mb-8">
+        <h1 className="text-2xl md:text-3xl font-bold text-pink-love flex items-center gap-2">
+          <span aria-hidden>📅</span> 恋爱时间轴
         </h1>
-        <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2">
-          <span>+</span> 添加时刻
+        <button
+          onClick={() => setShowForm(true)}
+          className="btn-primary flex items-center gap-2"
+          type="button"
+        >
+          <span aria-hidden>+</span> 添加时刻
         </button>
       </div>
 
@@ -92,8 +134,9 @@ export default function TimelinePage() {
           <div className="space-y-4">
             <div className="flex gap-4">
               <div className="flex-1">
-                <label className="block text-sm font-medium text-gray-700 mb-1">日期</label>
+                <label htmlFor="timeline-date" className="block text-sm font-medium text-gray-700 mb-1">日期</label>
                 <input
+                  id="timeline-date"
                   type="date"
                   value={form.date}
                   onChange={(e) => setForm({ ...form, date: e.target.value })}
@@ -101,8 +144,9 @@ export default function TimelinePage() {
                 />
               </div>
               <div className="w-32">
-                <label className="block text-sm font-medium text-gray-700 mb-1">图标</label>
+                <label htmlFor="timeline-emoji" className="block text-sm font-medium text-gray-700 mb-1">图标</label>
                 <select
+                  id="timeline-emoji"
                   value={form.emoji}
                   onChange={(e) => setForm({ ...form, emoji: e.target.value })}
                   className="input-love text-center text-xl"
@@ -114,23 +158,34 @@ export default function TimelinePage() {
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">标题</label>
+              <label htmlFor="timeline-title" className="block text-sm font-medium text-gray-700 mb-1">标题</label>
               <input
+                id="timeline-title"
                 type="text"
                 value={form.title}
+                maxLength={TITLE_MAX_LENGTH}
+                aria-invalid={!!formError}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 placeholder="例如：第一次约会"
                 className="input-love"
               />
+              <p className="mt-1 text-right text-xs text-gray-400">
+                {form.title.length}/{TITLE_MAX_LENGTH}
+              </p>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">描述</label>
+              <label htmlFor="timeline-desc" className="block text-sm font-medium text-gray-700 mb-1">描述</label>
               <textarea
+                id="timeline-desc"
                 value={form.description}
+                maxLength={DESCRIPTION_MAX_LENGTH}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 placeholder="记录这个美好的时刻..."
                 className="textarea-love"
               />
+              <p className="mt-1 text-right text-xs text-gray-400">
+                {form.description.length}/{DESCRIPTION_MAX_LENGTH}
+              </p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">照片</label>
@@ -140,6 +195,8 @@ export default function TimelinePage() {
                   <div key={i} className="relative w-20 h-20">
                     <img src={img} alt="" className="w-full h-full object-cover rounded-lg" />
                     <button
+                      type="button"
+                      aria-label="移除这张照片"
                       onClick={() => setForm({ ...form, images: form.images.filter((_, idx) => idx !== i) })}
                       className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full text-xs"
                     >
@@ -148,6 +205,8 @@ export default function TimelinePage() {
                   </div>
                 ))}
                 <button
+                  type="button"
+                  aria-label="上传照片"
                   onClick={() => fileRef.current?.click()}
                   className="w-20 h-20 border-2 border-dashed border-pink-love/30 rounded-lg flex items-center justify-center text-pink-love hover:bg-pink-love/5 transition-colors"
                 >
@@ -155,9 +214,21 @@ export default function TimelinePage() {
                 </button>
               </div>
             </div>
+            {formError ? (
+              <p role="alert" className="text-sm text-red-500">
+                {formError}
+              </p>
+            ) : null}
             <div className="flex gap-3">
-              <button onClick={handleSubmit} className="btn-primary">{editingId ? "保存修改" : "添加时刻"}</button>
-              <button onClick={resetForm} className="px-6 py-3 rounded-full border border-gray-300 hover:bg-gray-50 transition-colors">
+              <button onClick={handleSubmit} disabled={submitting} className="btn-primary" type="button">
+                {submitting ? "保存中…" : editingId ? "保存修改" : "添加时刻"}
+              </button>
+              <button
+                onClick={resetForm}
+                disabled={submitting}
+                className="btn-secondary"
+                type="button"
+              >
                 取消
               </button>
             </div>
@@ -193,10 +264,10 @@ export default function TimelinePage() {
                       <span className="text-sm text-pink-love font-medium">{event.date}</span>
                     </div>
                     <div className="flex gap-2">
-                      <button onClick={() => handleEdit(event)} className="text-gray-400 hover:text-pink-love transition-colors text-sm">
+                      <button onClick={() => handleEdit(event)} className="text-gray-400 hover:text-pink-love transition-colors text-sm" type="button">
                         编辑
                       </button>
-                      <button onClick={() => handleDelete(event.id)} className="text-gray-400 hover:text-red-500 transition-colors text-sm">
+                      <button onClick={() => handleDelete(event.id)} className="text-gray-400 hover:text-red-500 transition-colors text-sm" type="button">
                         删除
                       </button>
                     </div>
@@ -219,10 +290,13 @@ export default function TimelinePage() {
           ))}
 
           {data.timeline.length === 0 && (
-            <div className="text-center py-16">
-              <div className="text-6xl mb-4">💕</div>
-              <p className="text-gray-500">还没有记录，点击上方按钮添加第一个美好时刻吧~</p>
-            </div>
+            <EmptyState
+              emoji="💕"
+              title="还没有记录"
+              description="点击上方按钮，添加你们的第一个美好时刻吧"
+              actionLabel="添加第一个时刻"
+              onAction={() => setShowForm(true)}
+            />
           )}
         </div>
       </div>
