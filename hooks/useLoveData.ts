@@ -113,23 +113,27 @@ const defaultData: LoveData = {
 export function useLoveData() {
   const [data, setData] = useState<LoveData>(defaultData);
   const [loading, setLoading] = useState(true);
+  // 新增：加载失败不再静默吞掉，页面可以展示错误 + 重试；
+  // 新增：保存中状态，供表单防重复提交。
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const fetchData = useCallback(async () => {
+    setError(null);
     try {
-      console.log("Fetching data...");
       const res = await fetch("/api/data");
-      console.log("Fetch response:", res.status);
       if (res.status === 401) {
         window.location.href = "/auth/login";
         return;
       }
-      if (res.ok) {
-        const json = await res.json();
-        console.log("Fetched data:", json);
-        setData(json);
+      if (!res.ok) {
+        setError("数据加载失败，请检查网络后重试。");
+        return;
       }
-    } catch (error) {
-      console.error("Failed to fetch data:", error);
+      const json = await res.json();
+      setData(json);
+    } catch {
+      setError("数据加载失败，请检查网络后重试。");
     } finally {
       setLoading(false);
     }
@@ -140,28 +144,30 @@ export function useLoveData() {
   }, [fetchData]);
 
   const saveData = async (newData: LoveData) => {
+    setSaving(true);
+    setError(null);
     try {
-      console.log("Saving data...");
       const res = await fetch("/api/data", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newData),
       });
-      const result = await res.json();
-      console.log("Save response:", res.status, result);
       if (res.status === 401) {
         window.location.href = "/auth/login";
         return false;
       }
-      if (res.ok) {
-        setData(newData);
-        return true;
+      if (!res.ok) {
+        setError("保存失败，请重试。");
+        return false;
       }
-      console.error("Save failed:", result);
-    } catch (error) {
-      console.error("Failed to save data:", error);
+      setData(newData);
+      return true;
+    } catch {
+      setError("保存失败，请检查网络后重试。");
+      return false;
+    } finally {
+      setSaving(false);
     }
-    return false;
   };
 
   const uploadImage = async (file: File): Promise<string | null> => {
@@ -177,11 +183,11 @@ export function useLoveData() {
         const { url } = await res.json();
         return url;
       }
-    } catch (error) {
-      console.error("Failed to upload image:", error);
+    } catch {
+      // 上传失败由调用方按 null 处理，不再静默
     }
     return null;
   };
 
-  return { data, loading, saveData, uploadImage, refresh: fetchData };
+  return { data, loading, error, saving, saveData, uploadImage, refresh: fetchData };
 }

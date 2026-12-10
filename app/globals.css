@@ -7,19 +7,32 @@
   --color-purple-light: #FAF5FF;
   --color-background: #FFF5F7;
   --color-foreground: #4A3548;
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* 原先引用了未加载的 Geist 字体变量，实际回落不可控；
+     改为系统字体栈，中英文都稳定。 */
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   background: var(--color-background);
   color: var(--color-foreground);
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-sans);
   min-height: 100vh;
+}
+
+/* 键盘可达性：所有可聚焦元素统一可见焦点环 */
+:focus-visible {
+  outline: 2px solid #FF6B95;
+  outline-offset: 2px;
 }
 
 /* 全局渐变背景 */
@@ -57,6 +70,18 @@ body {
   animation: fade-in 0.6s ease-out forwards;
 }
 
+/* 骨架屏闪烁 */
+@keyframes shimmer {
+  0% { background-position: -200px 0; }
+  100% { background-position: 200px 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f3e8ec 25%, #ffe4ec 50%, #f3e8ec 75%);
+  background-size: 400px 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
 /* 卡片样式 */
 .card {
   background: rgba(255, 255, 255, 0.8);
@@ -71,6 +96,14 @@ body {
   transform: translateY(-2px);
   box-shadow: 0 8px 30px rgba(255, 107, 149, 0.2);
   border-color: rgba(255, 107, 149, 0.4);
+}
+
+/* 触屏设备没有 hover，卡片上浮会造成点按后残留位移，关掉 */
+@media (hover: none) {
+  .card:hover {
+    transform: none;
+    box-shadow: 0 4px 20px rgba(255, 107, 149, 0.1);
+  }
 }
 
 /* 按钮样式 */
@@ -90,6 +123,34 @@ body {
   box-shadow: 0 4px 15px rgba(255, 107, 149, 0.4);
 }
 
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* 次要按钮：与主按钮同尺寸、同圆角，避免各页按钮大小不一 */
+.btn-secondary {
+  padding: 0.75rem 1.5rem;
+  border-radius: 9999px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 107, 149, 0.4);
+  color: #FF6B95;
+  background: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-secondary:hover {
+  background: rgba(255, 107, 149, 0.05);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* 输入框样式 */
 .input-love {
   background: rgba(255, 255, 255, 0.9);
@@ -104,6 +165,10 @@ body {
   outline: none;
   border-color: #FF6B95;
   box-shadow: 0 0 0 3px rgba(255, 107, 149, 0.2);
+}
+
+.input-love[aria-invalid="true"] {
+  border-color: #ef4444;
 }
 
 /* 文本域样式 */
@@ -122,6 +187,14 @@ body {
   outline: none;
   border-color: #FF6B95;
   box-shadow: 0 0 0 3px rgba(255, 107, 149, 0.2);
+}
+
+/* 移动端输入框字号不小于 16px，避免 iOS 聚焦时自动放大页面 */
+@media (max-width: 768px) {
+  .input-love,
+  .textarea-love {
+    font-size: 16px;
+  }
 }
 
 /* 滚动条美化 */
